@@ -649,7 +649,7 @@ def test_every_figure_renders_on_the_synthetic_world(df, logs, tmp_path):
                 "f5b_optimal_lr_vs_width", "f6_hparam_sensitivity_mlp128",
                 "f7_compute_cost", "f8_rank_summary", "a1_lr_sensitivity",
                 "a3_robustness", "a4_loss_vs_accuracy", "a5_manifold_audit",
-                "a6_attention_logits", "a8_divergence"):
+                "a6_attention_logits", "a8_divergence", "moe_figures"):
         assert fid in written, fid
     # skipped figures say why, on their own line
     for fid in set(res) - set(written):
@@ -711,7 +711,7 @@ def test_empty_results_skip_everything(tmp_path):
 
 
 def test_moe_figures_are_skipped_cleanly(df, logs, tmp_path):
-    # the real project state: MoE has smoke runs only
+    # Without completed MoE runs the dedicated figure should be skipped.
     no_moe = df[~((df["study"] == "moe") & (df["phase"] == "fresh_seed"))]
     assert not fg.moe_ready(no_moe)
     assert fg.fig_moe(no_moe, logs, tmp_path) == []

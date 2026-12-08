@@ -2784,13 +2784,46 @@ def moe_ready(df: pd.DataFrame) -> bool:
 
 
 def fig_moe(df, logs, outdir) -> list[Path]:
-    """MoE figures (expert entropy, dense-vs-MoE interaction): not drawn until
-    MoE fresh seeds exist — and not specified beyond that yet."""
+    """Final validation loss for dense and MoE, and MoE routing entropy."""
     if not moe_ready(df):
-        return _skip("moe_figures", "no MoE fresh-seed runs yet (only smoke runs); "
-                                    "expert-entropy and dense-vs-MoE figures not drawn")
-    return _skip("moe_figures", "MoE fresh seeds exist, but the MoE figures are not "
-                                "specified yet (docs/figures_spec.md)")
+        return _skip("moe_figures", "no MoE fresh-seed runs have completed")
+    studies = [study for study in ("dense", "moe") if not an._fresh(df, study).empty]
+    opts = [opt for opt in OPT_ORDER
+            if any(not an._fresh(df, study, opt).empty for study in studies)]
+    entropy = an.expert_entropy_curves(logs, df)
+    with style():
+        fig, axes = _subplots(1, len(studies) + int(not entropy.empty), (FULL_W, 2.8))
+        for j, study in enumerate(studies):
+            ax = axes[0, j]
+            positions = _opt_rows(ax, opts, labels=(j == 0))
+            for opt in opts:
+                losses = an._fresh(df, study, opt)["final_val_loss"]
+                if losses.empty:
+                    continue
+                y = positions[opt]
+                ax.plot(losses, [y + 0.30] * len(losses), "o",
+                        color=OPT_COLOR[opt], ms=3.4)
+                ax.plot(losses.mean(), y, color=OPT_COLOR[opt],
+                        linestyle="none", **_mk(opt, 7.5))
+            _study_title(ax, study)
+            ax.set_xlabel("Final validation loss")
+            ax.xaxis.set_major_locator(MaxNLocator(4))
+        if not entropy.empty:
+            ax = axes[0, -1]
+            for opt in opts:
+                rows = entropy[entropy["optimizer"] == opt]
+                ax.plot(rows["images_or_tokens"] / 1e6, rows["expert_entropy"],
+                        color=OPT_COLOR[opt], **_mk(opt, 3.4))
+            ax.set_title("MoE expert-share entropy")
+            ax.set_xlabel("Training tokens (millions)")
+            ax.set_ylabel("Entropy (nats)")
+        _legend(fig, [
+            Line2D([], [], marker="D", color=INK, linestyle="none",
+                   label="Mean across seeds (optimizer marker)"),
+            Line2D([], [], marker="o", color=INK, linestyle="none", ms=3.4,
+                   label="Individual seed"),
+        ], ncol=2)
+        return _save(fig, outdir, "moe_figures")
 
 
 # ===========================================================================

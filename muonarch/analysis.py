@@ -1734,5 +1734,5 @@ def main_table(df: pd.DataFrame, outdir: Path | str) -> Path:
         lines.append("")
     lines += ["", edge_rule_report(df), ""]
     path = outdir / "main.md"
-    path.write_text("\n".join(lines))
+    path.write_text("\n".join(lines), encoding="utf-8")
     return path

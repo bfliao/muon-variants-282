@@ -132,10 +132,25 @@ def test_staggered_early_stop_counts(tol, device):
     assert torch.equal(L1, L0) and torch.equal(A1, A0)
     # truly unbatched: each matrix alone gets the same count as in the stack
     for i in range(W.size(0)):
-        _, Li, si, _, _ = mm._dual_ascent_vectorized(
+        _, Li, si, ri, ci = mm._dual_ascent_vectorized(
             W[i:i + 1], G[i:i + 1], 20, tol, 0.3, 10, torch.float32)
-        assert si == [s1[i]], (i, si, s1[i])
-        assert torch.allclose(Li[0], L1[i], atol=1e-6, rtol=1e-5)
+        single, batched = si[0], s1[i]
+        assert ci == min(single + 1, 20)
+        if single == batched:
+            assert torch.allclose(Li[0], L1[i], atol=1e-6, rtol=1e-5)
+            continue
+
+        # Changing the batch shape can move a borderline residual across tol.
+        # Require both runs to stop strictly inside the loop, one update apart.
+        assert 0 < single < 20 and 0 < batched < 20
+        assert abs(single - batched) == 1, (i, single, batched)
+        early_res = ri[0] if single < batched else r1[i]
+        assert 0.99 * tol <= early_res < tol
+        assert ri[0] < tol and r1[i] < tol
+        # Allow the size of one borderline dual update plus float32 roundoff.
+        scale = 0.3 * (1 - min(single, batched) / 20)
+        limit = scale * (1.01 * tol) * (Li[0].numel() ** 0.5)
+        assert (Li[0] - L1[i]).norm().item() <= limit + 1e-5
 
 
 def test_all_converged_breaks_and_counts_calls():
